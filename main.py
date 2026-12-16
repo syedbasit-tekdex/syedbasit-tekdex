@@ -211,7 +211,7 @@ SHADE = {c: f"h{1 + min(5, int((i / len(RAMP)) ** 0.7 * 6))}" for i, c in enumer
 
 
 def photo_to_ascii(path, cols=76, rows=51, crop=(250, 40, 1210, 1188)):
-    """One-off: python main.py --ascii portrait.webp  -> rewrites ascii_art.txt (needs Pillow locally).
+    """One-off: python main.py --ascii portrait.webp  -> rewrites ascii_art.txt. render() calls it automatically.
     Blue-dominant background is masked out; subject gets equalized luminance + edge accents."""
     from PIL import Image, ImageOps, ImageFilter, ImageChops
     im = Image.open(path).convert("RGB").crop(crop)
@@ -235,7 +235,7 @@ def photo_to_ascii(path, cols=76, rows=51, crop=(250, 40, 1210, 1188)):
             line += RAMP[1 + min(len(RAMP) - 2, int(d * (len(RAMP) - 2)))]
         out.append(line.rstrip())
     open(ASCII_ART, "w", encoding="utf-8").write("\n".join(out) + "\n")
-    print("\n".join(out))
+    return "\n".join(out)
 
 
 def portrait(x, y, lh):
@@ -363,7 +363,12 @@ def chips(x0=410, y0=342, cw=6.6):
     return "".join(out)
 
 
+PHOTO = "portrait.webp"
+
+
 def render(s):
+    if os.path.exists(PHOTO):          # regenerate the ASCII portrait from the photo every run
+        photo_to_ascii(PHOTO)
     """s: dict of raw numbers + uptime string -> writes OUTPUT."""
     xp = (s["commits"] * 10 + max(s["loc"], 0) // 10 + s["stars"] * 25
           + s["followers"] * 15 + s["repos"] * 20 + s["contrib"] * 30
@@ -423,7 +428,7 @@ if __name__ == "__main__":
         assert all(level(x)[1] < level(x)[2] for x in range(0, 200000, 37))
         print("ok")
     elif "--ascii" in sys.argv:
-        photo_to_ascii(sys.argv[sys.argv.index("--ascii") + 1])
+        print(photo_to_ascii(sys.argv[sys.argv.index("--ascii") + 1]))
     elif "--preview" in sys.argv:   # render with sample numbers, no API calls
         render({"uptime": "8 months, 7 days", "days": 250, "repos": 3, "contrib": 3, "commits": 1293,
                 "stars": 0, "followers": 0, "loc": 2294, "add": 2580, "del": 286})
