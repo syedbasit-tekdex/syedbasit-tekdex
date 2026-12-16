@@ -11,9 +11,10 @@
     .add { fill: #6fcf97; } .del { fill: #ff6a55; }
     .chip text { font-family: 'JBM', monospace; font-size: 11px; fill: #bfe9f5; }
     .chip rect { fill: #0f2230; stroke: #2a5568; }
-    .h1{fill:#0f2029}.h2{fill:#1b3f50}.h3{fill:#357a96}.h4{fill:#4ea3c2}.h5{fill:#86d3ea}.h6{fill:#d6f5fc}
+    .h1{fill:#1d4152}.h2{fill:#2f6a83}.h3{fill:#4593b2}.h4{fill:#6cc0dc}.h5{fill:#a6e3f3}.h6{fill:#eafbff}
+    .rk-done{fill:#8fb4c2}.rk-now{fill:#ff6a55;font-weight:700}.rk-next{fill:#33525f}
     .k1{fill:#2c5f75}.k2{fill:#5fb3cf}.k3{fill:#dff7ff}.ko{fill:#ff6a55}
-    .art text, .art { font-family: 'JBM', monospace; font-size: 8.75px; font-weight: 600; }
+    .art text, .art { font-family: 'JBM', monospace; font-size: 6px; font-weight: 700; }
     .cr  { font-family: 'JBM', monospace; font-size: 8.4px; font-weight: 700; }
 
     /* ---- boot sequence: one authored moment, then quiet loops ---- */
@@ -84,7 +85,7 @@
     <path class="pulse" d="M52,29 L60,37 L52,45 L44,37 Z" fill="none" stroke="#ff6a55" stroke-width="1.4"/>
     <text x="52" y="41" text-anchor="middle" style="font-size:10px;font-weight:700;fill:#ff6a55">!</text>
     <text x="70" y="42" style="font-size:12px;font-weight:700;letter-spacing:.32em;fill:#dff7ff">SYSTEM</text>
-    <text x="818" y="42" text-anchor="end" class="lbl" style="letter-spacing:.08em;fill:#8fb4c2">Player data synchronized</text>
+    <text x="818" y="42" text-anchor="end" class="lbl"><tspan style="letter-spacing:.14em">ADVENTURER RANK</tspan><tspan class="m" style="font-size:12px;letter-spacing:0">{{LADDER}}</tspan></text>
   </g>
 
   <!-- portrait (hologram) -->
@@ -111,15 +112,15 @@
   <!-- identity -->
   <g class="in" style="--d:.8s">
     <text x="344" y="96" style="font-size:31px;font-weight:700;letter-spacing:.04em;fill:#f1fafd">SYED BASIT</text>
-    <text x="344" y="120" class="lbl">CLASS</text><text x="404" y="120" class="t">AI Engineer / Full-Stack</text>
-    <text x="344" y="139" class="lbl">GUILD</text><text x="404" y="139" class="t">TekDex</text>
+    <text x="344" y="116" class="lbl">JOB</text><text x="404" y="116" class="t" style="fill:#f1fafd;font-weight:700">{{JOB}}</text><text x="404" y="129" class="sm" style="font-size:9.5px;fill:#6f8a98">{{JOB_NEXT}}</text>
+    <text x="344" y="146" class="lbl">CLASS</text><text x="404" y="146" class="t">AI Engineer / Full-Stack</text>
   </g>
 
   <!-- level + rank -->
   <g class="in" style="--d:1s">
     <text x="576" y="76" class="lbl">LEVEL</text>
     <text x="576" y="140" class="lbl">RANK</text>
-    <text x="620" y="140" style="font-size:13px;font-weight:700;fill:#ff6a55;letter-spacing:.1em">{{RANK}}</text>
+    <text x="616" y="140" style="font-size:13px;font-weight:700;fill:#ff6a55;letter-spacing:.06em">{{RANK}}<tspan dx="6" class="lbl" style="font-size:10px;fill:#c7dde6">{{METAL}}</tspan></text>
   </g>
   <text class="lv m" x="572" y="124" style="font-size:52px;font-weight:800;fill:#ff6a55">{{LV}}</text>
 
@@ -128,11 +129,11 @@
 
   <!-- EXP bar -->
   <g class="in" style="--d:1.3s">
-    <text x="344" y="174" class="k">EXP</text>
-    <rect x="384" y="165" width="372" height="10" fill="url(#segT)"/>
-    <text x="832" y="175" text-anchor="end" class="sm" style="fill:#c7dde6">{{XP}}<tspan style="fill:#6f8a98"> / {{XP_NEXT}}</tspan></text>
+    <text x="344" y="178" class="k">EXP</text>
+    <rect x="384" y="169" width="340" height="10" fill="url(#segT)"/>
+    <text x="832" y="179" text-anchor="end" class="sm" style="fill:#c7dde6">{{XP}}<tspan style="fill:#6f8a98"> / {{XP_NEXT}}</tspan></text>
   </g>
-  <rect class="fill" x="384" y="165" width="{{XP_FILL}}" height="10" fill="url(#segF)"/>
+  <rect class="fill" x="384" y="169" width="{{XP_FILL}}" height="10" fill="url(#segF)"/>
 
   <!-- stats -->
   <path d="M344,198 H832" stroke="#1d3a4b"/>

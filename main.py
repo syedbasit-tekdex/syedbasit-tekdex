@@ -6,7 +6,7 @@ Env vars (set by the GitHub Action):
   USER_NAME     - your GitHub login (github.repository_owner)
   UPTIME_SINCE  - optional YYYY-MM-DD; defaults to your account creation date
 """
-import os, sys, json, time, datetime, base64, math
+import os, re, sys, json, time, datetime, base64, math
 import requests
 from dateutil.relativedelta import relativedelta
 
@@ -205,7 +205,37 @@ def runs(line, cls_of):
 
 
 # density ramp -> 6 hologram shade classes (h1 dim .. h6 bright)
-SHADE = {".": "h1", ":": "h1", "-": "h2", "=": "h3", "+": "h3", "*": "h4", "#": "h5", "%": "h6", "@": "h6"}
+# density ramp (sparse -> dense); index bucket -> 6 hologram shade classes h1..h6
+RAMP = " .'`^,:;Il!i><~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$"
+SHADE = {c: f"h{1 + min(5, int((i / len(RAMP)) ** 0.7 * 6))}" for i, c in enumerate(RAMP) if c != " "}
+
+
+def photo_to_ascii(path, cols=76, rows=51, crop=(250, 40, 1210, 1188)):
+    """One-off: python main.py --ascii portrait.webp  -> rewrites ascii_art.txt (needs Pillow locally).
+    Blue-dominant background is masked out; subject gets equalized luminance + edge accents."""
+    from PIL import Image, ImageOps, ImageFilter, ImageChops
+    im = Image.open(path).convert("RGB").crop(crop)
+    r, g, b = im.split()
+    gray = ImageOps.grayscale(im)
+    bg = ImageChops.subtract(b, r).point(lambda v: 255 if v > 18 else 0)          # blue sky/sea
+    bg = ImageChops.multiply(bg, gray.point(lambda v: 255 if v > 70 else 0))      # but keep dark hair
+    edges = gray.filter(ImageFilter.GaussianBlur(4)).filter(ImageFilter.FIND_EDGES)
+    size = (cols, rows)
+    local = ImageOps.autocontrast(gray.filter(ImageFilter.UnsharpMask(radius=40, percent=220, threshold=0)), cutoff=1)
+    lum = local.filter(ImageFilter.UnsharpMask(radius=6, percent=120)).resize(size, Image.LANCZOS)
+    edg = ImageOps.autocontrast(edges.resize(size, Image.BOX), cutoff=2)
+    msk = bg.resize(size, Image.BOX)
+    out = []
+    for y in range(rows):
+        line = ""
+        for x in range(cols):
+            if msk.getpixel((x, y)) > 140:
+                line += " "; continue
+            d = 0.06 + 0.94 * (lum.getpixel((x, y)) / 255) ** 1.5 + 0.15 * edg.getpixel((x, y)) / 255
+            line += RAMP[1 + min(len(RAMP) - 2, int(d * (len(RAMP) - 2)))]
+        out.append(line.rstrip())
+    open(ASCII_ART, "w", encoding="utf-8").write("\n".join(out) + "\n")
+    print("\n".join(out))
 
 
 def portrait(x, y, lh):
@@ -280,8 +310,32 @@ def level(xp):
     return lv, xp - base, 100 * lv
 
 
+# Adventurer guild ranks: (min level, letter, plate metal)
+RANKS = [(0, "F", "COPPER"), (5, "E", "IRON"), (10, "D", "BRONZE"), (15, "C", "SILVER"), (25, "B", "GOLD"),
+         (35, "A", "MITHRIL"), (50, "S", "ADAMANTITE"), (70, "SS", "ORICHALCUM"), (90, "SSS", "LEGEND")]
+# Job advancement: (min level, job). LLM agents = summoned familiars.
+JOBS = [(1, "Apprentice Summoner"), (10, "Summoner"), (20, "Golem Artificer"),
+        (35, "Arcane Engineer"), (50, "Archsage of Code")]
+
+
+def tier(table, lv):
+    """Current entry and the next one (or None) for a level-gated table."""
+    i = max(i for i, t in enumerate(table) if lv >= t[0])
+    return table[i], table[i + 1] if i + 1 < len(table) else None
+
+
 def rank(lv):
-    return next(r for t, r in ((50, "S"), (35, "A"), (20, "B"), (10, "C"), (5, "D"), (0, "E")) if lv >= t)
+    return tier(RANKS, lv)[0][1]
+
+
+def rank_ladder(lv):
+    cur = rank(lv)
+    seen, out = True, []
+    for _, letter, _ in RANKS:
+        cls = "rk-now" if letter == cur else "rk-done" if seen else "rk-next"
+        if letter == cur: seen = False
+        out.append(f'<tspan class="{cls}" dx="9">{letter}</tspan>')
+    return "".join(out)
 
 
 def fonts_css():
@@ -312,18 +366,23 @@ def chips(x0=410, y0=342, cw=6.6):
 def render(s):
     """s: dict of raw numbers + uptime string -> writes OUTPUT."""
     xp = (s["commits"] * 10 + max(s["loc"], 0) // 10 + s["stars"] * 25
-          + s["followers"] * 15 + s["repos"] * 20 + s["contrib"] * 30)
+          + s["followers"] * 15 + s["repos"] * 20 + s["contrib"] * 30
+          + s["days"] * 5)                                   # daily login bonus: XP grows every day
     lv, into, span = level(xp)
     values = {
         "{{FONTS}}":    fonts_css(),
-        "{{PORTRAIT}}": portrait(44, 96, 8.6),
+        "{{PORTRAIT}}": portrait(36, 80, 6.4),
         "{{CRYSTAL}}":  crystal_frames(),
         "{{LV}}":       str(lv),
         "{{RANK}}":     rank(lv),
+        "{{METAL}}":    tier(RANKS, lv)[0][2],
+        "{{LADDER}}":   rank_ladder(lv),
+        "{{JOB}}":      tier(JOBS, lv)[0][1],
+        "{{JOB_NEXT}}": (lambda n: f"LV {n[0]}: {n[1]}" if n else "max job")(tier(JOBS, lv)[1]),
         "{{XP}}":       f"{into:,}",
         "{{XP_NEXT}}":  f"{span:,}",
         "{{XP_TOTAL}}": f"{xp:,}",
-        "{{XP_FILL}}":  f"{max(4, round(372 * into / span))}",
+        "{{XP_FILL}}":  f"{max(4, round(340 * into / span))}",
         "{{CHIPS}}":    chips(),
         "{{UPTIME}}":   s["uptime"],
         "{{REPOS}}":    f'{s["repos"]:,}',
@@ -338,7 +397,7 @@ def render(s):
     svg = open(TEMPLATE, encoding="utf-8").read()
     for k, v in values.items():
         svg = svg.replace(k, v)
-    assert "{{" not in svg, "unfilled placeholder in template"
+    assert not re.search(r"\{\{[A-Z_]+\}\}", svg), "unfilled placeholder in template"
     open(OUTPUT, "w", encoding="utf-8").write(svg)
     print("Wrote", OUTPUT, f"| LV {lv} {rank(lv)} xp {xp}", {k: s[k] for k in s})
 
@@ -349,6 +408,7 @@ def main():
     add, dele = lines_of_code(repos, u["id"])
     render({
         "uptime": fmt_uptime(u["createdAt"]), "repos": repo_count,
+        "days": (datetime.date.today() - datetime.date.fromisoformat(UPTIME_SINCE or u["createdAt"][:10])).days,
         "contrib": u["contrib"]["totalCount"], "commits": total_commits(u["createdAt"]),
         "stars": sum(r["stargazerCount"] for r in repos), "followers": u["followers"]["totalCount"],
         "loc": add - dele, "add": add, "del": dele,
@@ -358,11 +418,14 @@ def main():
 if __name__ == "__main__":
     if "--test" in sys.argv:
         assert level(0) == (1, 0, 100) and level(99) == (1, 99, 100) and level(100) == (2, 0, 200)
-        assert level(1813) == (6, 313, 600) and rank(6) == "D" and rank(50) == "S"
+        assert level(1813) == (6, 313, 600) and rank(6) == "E" and rank(16) == "C" and rank(99) == "SSS"
+        assert tier(JOBS, 16) == ((10, "Summoner"), (20, "Golem Artificer")) and tier(JOBS, 60)[1] is None
         assert all(level(x)[1] < level(x)[2] for x in range(0, 200000, 37))
         print("ok")
+    elif "--ascii" in sys.argv:
+        photo_to_ascii(sys.argv[sys.argv.index("--ascii") + 1])
     elif "--preview" in sys.argv:   # render with sample numbers, no API calls
-        render({"uptime": "4 months, 19 days", "repos": 1, "contrib": 3, "commits": 167,
-                "stars": 0, "followers": 0, "loc": 331, "add": 506, "del": 175})
+        render({"uptime": "8 months, 7 days", "days": 250, "repos": 3, "contrib": 3, "commits": 1293,
+                "stars": 0, "followers": 0, "loc": 2294, "add": 2580, "del": 286})
     else:
         main()
