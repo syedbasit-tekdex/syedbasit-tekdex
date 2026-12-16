@@ -1,7 +1,12 @@
 {
  "syedbasit-tekdex/syedbasit-tekdex": {
-  "oid": "809b6cf56430b90af4fadb76a41bfc1e74d542c0",
-  "add": 506,
-  "del": 175
+  "oid": "6ccb2befba3d4ae514fd10ec6d2508a916544e07",
+  "add": 1054,
+  "del": 283
+ },
+ "syedbasit-tekdex/Private-love": {
+  "oid": "c1dfad531ebe48003e658d58be563cabfd7ba162",
+  "add": 1526,
+  "del": 3
  }
 }
