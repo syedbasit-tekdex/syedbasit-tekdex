@@ -14,14 +14,16 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
+      - run: python main.py --test
       - name: Generate SVG
         env:
           ACCESS_TOKEN: ${{ secrets.ACCESS_TOKEN }}
+          FALLBACK_TOKEN: ${{ github.token }}      # used if the PAT expires
           USER_NAME: ${{ github.repository_owner }}
           UPTIME_SINCE: ${{ vars.UPTIME_SINCE }}   # optional repo variable, YYYY-MM-DD
         run: python main.py
