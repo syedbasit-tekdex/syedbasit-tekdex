@@ -67,6 +67,8 @@ def user_overview():
           includeUserRepositories:false,
           contributionTypes:[COMMIT, PULL_REQUEST, REPOSITORY]
         ){ totalCount }
+        contributionsCollection { contributionCalendar { totalContributions
+          weeks { contributionDays { date weekday contributionCount contributionLevel } } } }
       }
     }"""
     return gql(q, {"login": USERNAME})["user"]
@@ -363,6 +365,100 @@ def chips(x0=410, y0=342, cw=6.6):
     return "".join(out)
 
 
+LVL = {"NONE": 0, "FIRST_QUARTILE": 1, "SECOND_QUARTILE": 2, "THIRD_QUARTILE": 3, "FOURTH_QUARTILE": 4}
+
+
+def streaks(counts):
+    """counts: daily list oldest->newest. -> (current, best). Today at 0 doesn't break the combo yet."""
+    best = run = 0
+    for c in counts:
+        run = run + 1 if c else 0
+        best = max(best, run)
+    cur, tail = 0, counts[:-1] if counts and not counts[-1] else counts
+    for c in reversed(tail):
+        if not c:
+            break
+        cur += 1
+    return cur, best
+
+
+FACES = {  # level -> (top, front, side)
+    0: ("#132833", "#0d1d27", "#0a1720"), 1: ("#2a6a82", "#1d4f63", "#153b4a"),
+    2: ("#46a6c8", "#2f86a6", "#22637b"), 3: ("#8fdcf2", "#5cc3e0", "#3c93ad"),
+    4: ("#eafbff", "#bff0fb", "#86c6d6"), "x": ("#ffc2b8", "#ff6a55", "#b8402f"),
+}
+
+
+def dungeon_log(cal, ox=186, oy=600, step=11, w=8, dep=3, row=7, skew=3.5, hmax=34):
+    """Contribution calendar -> oblique 3D pillar field. Sunday row at back, height ~ sqrt(count).
+    Top-5 days are coral crits; a quest marker bobs over today."""
+    days = [d for w in cal["weeks"] for d in w["contributionDays"]]
+    counts = [d["contributionCount"] for d in days]
+    top = max(counts, default=0) or 1
+    crit = {d["date"] for d in sorted(days, key=lambda d: -d["contributionCount"])[:5] if d["contributionCount"]}
+    cells = []                                         # painter's order: back rows first, left to right
+    for r in range(7):
+        for i, wk in enumerate(cal["weeks"]):
+            d = next((d for d in wk["contributionDays"] if d["weekday"] == r), None)
+            if not d:
+                continue
+            c = d["contributionCount"]
+            X, Y = ox + i * step + (6 - r) * skew, oy + r * row
+            h = 1.5 if not c else 4 + (hmax - 4) * (c / top) ** 0.5
+            t, f, sd = FACES["x" if d["date"] in crit else LVL.get(d["contributionLevel"], 0)]
+            T = Y - h
+            P = lambda pts: " ".join(f"{x:.1f},{y:.1f}" for x, y in pts)
+            g = (f'<polygon fill="{sd}" points="{P([(X+w,T),(X+w+dep,T-dep),(X+w+dep,Y-dep),(X+w,Y)])}"/>'
+                 f'<rect fill="{f}" x="{X:.1f}" y="{T:.1f}" width="{w}" height="{h:.1f}"/>'
+                 f'<polygon fill="{t}" points="{P([(X,T),(X+dep,T-dep),(X+w+dep,T-dep),(X+w,T)])}"/>')
+            cells.append(f'<g class="pl" style="--d:{2.0 + (i + 6 - r) * .02:.2f}s">{g}</g>')
+            if d is days[-1]:
+                mx, my = X + (w + dep) / 2, T - dep - 10
+                marker = (f'<g class="qm"><path d="M{mx:.1f},{my - 7:.1f} l5,7 l-5,7 l-5,-7 z" fill="#ff6a55"/>'
+                          f'<path d="M{mx:.1f},{my - 3:.1f} l2,3 l-2,3 l-2,-3 z" fill="#ffe1db"/></g>')
+    months, last = [], -9
+    for i, wk in enumerate(cal["weeks"][:-1]):
+        m = wk["contributionDays"][0]["date"][:7]
+        if i - last >= 3 and (not months or m != months[-1][1]):
+            name = datetime.date.fromisoformat(m + "-01").strftime("%b").upper()
+            months.append((f'<text x="{ox + i * step}" y="{oy + 6 * row + 14}" class="mo">{name}</text>', m))
+            last = i
+    cur, best = streaks(counts)
+    return {
+        "{{CAL}}": "".join(cells) + (marker if days else ""), "{{CAL_MONTHS}}": "".join(t for t, _ in months),
+        "{{CAL_TOTAL}}": f'{cal["totalContributions"]:,}', "{{COMBO}}": f"{cur}d",
+        "{{MAX_COMBO}}": f"{best}d", "{{BEST_DAY}}": str(max(counts, default=0)),
+    }
+
+
+def vitals(cal, lv):
+    """HP = share of the last 30 days with a contribution. MP = last 7 days vs. your best week.
+    Both max out higher as you level; both drain when you go idle."""
+    counts = [d["contributionCount"] for w in cal["weeks"] for d in w["contributionDays"]]
+    hp_max, mp_max = 100 + 20 * lv, 50 + 10 * lv
+    hp = round(hp_max * sum(1 for c in counts[-30:] if c) / 30)
+    weeks = [sum(counts[i:i + 7]) for i in range(0, max(1, len(counts) - 6))]
+    mp = round(mp_max * min(1, sum(counts[-7:]) / max(1, max(weeks, default=1))))
+    return {"{{HP}}": str(hp), "{{HP_MAX}}": str(hp_max), "{{HP_FILL}}": str(max(2, round(150 * hp / hp_max))),
+            "{{MP}}": str(mp), "{{MP_MAX}}": str(mp_max), "{{MP_FILL}}": str(max(2, round(130 * mp / mp_max)))}
+
+
+def sample_calendar():
+    """Deterministic fake year for --preview (no API)."""
+    start = datetime.date.today() - datetime.timedelta(days=364)
+    start -= datetime.timedelta(days=(start.weekday() + 1) % 7)       # align to Sunday
+    weeks, d, n = [], start, 0
+    while d <= datetime.date.today():
+        if not weeks or d.weekday() == 6:
+            weeks.append({"contributionDays": []})
+        c = (n * 37 % 11 > 5) * (n * 13 % 9) * (n > 120)
+        lvl = ["NONE", "FIRST_QUARTILE", "SECOND_QUARTILE", "THIRD_QUARTILE", "FOURTH_QUARTILE"][min(4, (c + 1) // 2)]
+        weeks[-1]["contributionDays"].append({"date": d.isoformat(), "weekday": (d.weekday() + 1) % 7,
+                                              "contributionCount": c, "contributionLevel": lvl})
+        d, n = d + datetime.timedelta(days=1), n + 1
+    return {"totalContributions": sum(x["contributionCount"] for w in weeks for x in w["contributionDays"]), "weeks": weeks}
+
+
 PHOTO = "portrait.webp"
 
 
@@ -398,13 +494,21 @@ def render(s):
         "{{LOC}}":      f'{s["loc"]:,}',
         "{{ADD}}":      f'{s["add"]:,}',
         "{{DEL}}":      f'{s["del"]:,}',
+        **dungeon_log(s["cal"]),
+        **vitals(s["cal"], lv),
     }
     svg = open(TEMPLATE, encoding="utf-8").read()
     for k, v in values.items():
         svg = svg.replace(k, v)
     assert not re.search(r"\{\{[A-Z_]+\}\}", svg), "unfilled placeholder in template"
     open(OUTPUT, "w", encoding="utf-8").write(svg)
-    print("Wrote", OUTPUT, f"| LV {lv} {rank(lv)} xp {xp}", {k: s[k] for k in s})
+    # bust GitHub camo/browser cache: new svg -> new img URL in README
+    u = USERNAME or "syedbasit-tekdex"
+    v = __import__("hashlib").sha1(svg.encode()).hexdigest()[:10]
+    readme = open("README.md", encoding="utf-8").read()
+    open("README.md", "w", encoding="utf-8").write(re.sub(r'src="[^"]*profile\.svg[^"]*"',
+        f'src="https://raw.githubusercontent.com/{u}/{u}/main/profile.svg?v={v}"', readme))
+    print("Wrote", OUTPUT, f"| LV {lv} {rank(lv)} xp {xp}", {k: s[k] for k in s if k != "cal"})
 
 
 def main():
@@ -417,6 +521,7 @@ def main():
         "contrib": u["contrib"]["totalCount"], "commits": total_commits(u["createdAt"]),
         "stars": sum(r["stargazerCount"] for r in repos), "followers": u["followers"]["totalCount"],
         "loc": add - dele, "add": add, "del": dele,
+        "cal": u["contributionsCollection"]["contributionCalendar"],
     })
 
 
@@ -426,11 +531,18 @@ if __name__ == "__main__":
         assert level(1813) == (6, 313, 600) and rank(6) == "E" and rank(16) == "C" and rank(99) == "SSS"
         assert tier(JOBS, 16) == ((10, "Summoner"), (20, "Golem Artificer")) and tier(JOBS, 60)[1] is None
         assert all(level(x)[1] < level(x)[2] for x in range(0, 200000, 37))
+        assert streaks([1, 1, 0, 2, 3, 1]) == (3, 3) and streaks([2, 2, 0]) == (2, 2) and streaks([0, 0]) == (0, 0)
+        assert streaks([1, 0, 1, 1, 1, 1, 0, 5]) == (1, 4)
+        idle = {"weeks": [{"contributionDays": [{"contributionCount": 0}] * 7}] * 8}
+        busy = {"weeks": [{"contributionDays": [{"contributionCount": 3}] * 7}] * 8}
+        assert vitals(idle, 10)["{{HP}}"] == "0" and vitals(busy, 10)["{{HP}}"] == "300" == vitals(busy, 10)["{{HP_MAX}}"]
+        assert vitals(busy, 10)["{{MP}}"] == "150"
         print("ok")
     elif "--ascii" in sys.argv:
         print(photo_to_ascii(sys.argv[sys.argv.index("--ascii") + 1]))
     elif "--preview" in sys.argv:   # render with sample numbers, no API calls
         render({"uptime": "8 months, 7 days", "days": 250, "repos": 3, "contrib": 3, "commits": 1293,
-                "stars": 0, "followers": 0, "loc": 2294, "add": 2580, "del": 286})
+                "stars": 0, "followers": 0, "loc": 2294, "add": 2580, "del": 286,
+                "cal": sample_calendar()})
     else:
         main()
