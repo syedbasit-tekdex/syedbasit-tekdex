@@ -1,12 +1,27 @@
 {
  "syedbasit-tekdex/syedbasit-tekdex": {
-  "oid": "ca89dc37fcddaa64818fee40d42d0923486c80db",
-  "add": 1412,
-  "del": 387
+  "oid": "9c37a5c2927f577f0d802244f91b3cb8411418fc",
+  "add": 1415,
+  "del": 388
  },
  "syedbasit-tekdex/Private-love": {
   "oid": "c1dfad531ebe48003e658d58be563cabfd7ba162",
   "add": 1526,
   "del": 3
+ },
+ "syedbasit-tekdex/tekdex-chatbot-backend": {
+  "oid": "5f26351b09f522708bdb42658fc8c7b9c08d5135",
+  "add": 42263,
+  "del": 10632
+ },
+ "syedbasit-tekdex/tekdex-chatbot-frontend": {
+  "oid": "b114405b0989087f127d07b1332d9dbcf15e5947",
+  "add": 68127,
+  "del": 9644
+ },
+ "syedbasit-tekdex/buy-sell-software": {
+  "oid": "f2580333b5fad7fcc454c52ab3dd13ee8d885c95",
+  "add": 57601,
+  "del": 4328
  }
 }
