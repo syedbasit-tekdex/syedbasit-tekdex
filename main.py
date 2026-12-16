@@ -317,7 +317,8 @@ RANKS = [(0, "F", "COPPER"), (5, "E", "IRON"), (10, "D", "BRONZE"), (15, "C", "S
          (35, "A", "MITHRIL"), (50, "S", "ADAMANTITE"), (70, "SS", "ORICHALCUM"), (90, "SSS", "LEGEND")]
 # Job advancement: (min level, job). LLM agents = summoned familiars.
 JOBS = [(1, "Apprentice Summoner"), (10, "Summoner"), (20, "Golem Artificer"),
-        (35, "Arcane Engineer"), (50, "Archsage of Code")]
+        (35, "Arcane Engineer"), (50, "Archsage of Code"),
+        (70, "Grand Magus"), (90, "Overlord of Code")]
 
 
 def tier(table, lv):
@@ -431,16 +432,18 @@ def dungeon_log(cal, ox=186, oy=600, step=11, w=8, dep=3, row=7, skew=3.5, hmax=
     }
 
 
-def vitals(cal, lv):
-    """HP = share of the last 30 days with a contribution. MP = last 7 days vs. your best week.
-    Both max out higher as you level; both drain when you go idle."""
+def vitals(cal, lv, commits=0, loc=0):
+    """Max HP/MP only ever grow: level + lifetime commits (HP) / lines of code (MP).
+    Current = rest floor + activity regen: HP never below 50%, MP never below 40%.
+    HP regen = active days in last 30. MP regen = last 7 days vs. 2x your average week."""
     counts = [d["contributionCount"] for w in cal["weeks"] for d in w["contributionDays"]]
-    hp_max, mp_max = 100 + 20 * lv, 50 + 10 * lv
-    hp = round(hp_max * sum(1 for c in counts[-30:] if c) / 30)
-    weeks = [sum(counts[i:i + 7]) for i in range(0, max(1, len(counts) - 6))]
-    mp = round(mp_max * min(1, sum(counts[-7:]) / max(1, max(weeks, default=1))))
-    return {"{{HP}}": str(hp), "{{HP_MAX}}": str(hp_max), "{{HP_FILL}}": str(max(2, round(150 * hp / hp_max))),
-            "{{MP}}": str(mp), "{{MP_MAX}}": str(mp_max), "{{MP_FILL}}": str(max(2, round(130 * mp / mp_max)))}
+    hp_max = 100 + 20 * lv + commits // 10
+    mp_max = 50 + 10 * lv + max(loc, 0) // 100
+    hp = round(hp_max * (.5 + .5 * sum(1 for c in counts[-30:] if c) / 30))
+    avg_week = sum(counts) / max(1, len(counts) / 7)
+    mp = round(mp_max * (.4 + .6 * min(1, sum(counts[-7:]) / max(1, 2 * avg_week))))
+    return {"{{HP}}": f"{hp:,}", "{{HP_MAX}}": f"{hp_max:,}", "{{HP_FILL}}": str(round(150 * hp / hp_max)),
+            "{{MP}}": f"{mp:,}", "{{MP_MAX}}": f"{mp_max:,}", "{{MP_FILL}}": str(round(130 * mp / mp_max))}
 
 
 def sample_calendar():
@@ -495,7 +498,7 @@ def render(s):
         "{{ADD}}":      f'{s["add"]:,}',
         "{{DEL}}":      f'{s["del"]:,}',
         **dungeon_log(s["cal"]),
-        **vitals(s["cal"], lv),
+        **vitals(s["cal"], lv, s["commits"], s["loc"]),
     }
     svg = open(TEMPLATE, encoding="utf-8").read()
     for k, v in values.items():
@@ -529,14 +532,15 @@ if __name__ == "__main__":
     if "--test" in sys.argv:
         assert level(0) == (1, 0, 100) and level(99) == (1, 99, 100) and level(100) == (2, 0, 200)
         assert level(1813) == (6, 313, 600) and rank(6) == "E" and rank(16) == "C" and rank(99) == "SSS"
-        assert tier(JOBS, 16) == ((10, "Summoner"), (20, "Golem Artificer")) and tier(JOBS, 60)[1] is None
+        assert tier(JOBS, 16) == ((10, "Summoner"), (20, "Golem Artificer")) and tier(JOBS, 60)[1] == (70, "Grand Magus") and tier(JOBS, 95)[1] is None
         assert all(level(x)[1] < level(x)[2] for x in range(0, 200000, 37))
         assert streaks([1, 1, 0, 2, 3, 1]) == (3, 3) and streaks([2, 2, 0]) == (2, 2) and streaks([0, 0]) == (0, 0)
         assert streaks([1, 0, 1, 1, 1, 1, 0, 5]) == (1, 4)
         idle = {"weeks": [{"contributionDays": [{"contributionCount": 0}] * 7}] * 8}
         busy = {"weeks": [{"contributionDays": [{"contributionCount": 3}] * 7}] * 8}
-        assert vitals(idle, 10)["{{HP}}"] == "0" and vitals(busy, 10)["{{HP}}"] == "300" == vitals(busy, 10)["{{HP_MAX}}"]
-        assert vitals(busy, 10)["{{MP}}"] == "150"
+        assert vitals(idle, 10)["{{HP}}"] == "150" and vitals(idle, 10)["{{MP}}"] == "60"     # rest floor
+        assert vitals(busy, 10)["{{HP}}"] == "300" == vitals(busy, 10)["{{HP_MAX}}"]
+        assert vitals(busy, 10, 1000, 5000)["{{HP_MAX}}"] == "400" and vitals(busy, 10, 0, 5000)["{{MP_MAX}}"] == "200"
         print("ok")
     elif "--ascii" in sys.argv:
         print(photo_to_ascii(sys.argv[sys.argv.index("--ascii") + 1]))
