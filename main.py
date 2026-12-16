@@ -433,17 +433,17 @@ def dungeon_log(cal, ox=186, oy=600, step=11, w=8, dep=3, row=7, skew=3.5, hmax=
 
 
 def vitals(cal, lv, commits=0, loc=0):
-    """Max HP/MP only ever grow: level + lifetime commits (HP) / lines of code (MP).
+    """Max HP/MP only ever grow: level + lifetime commits (HP) / thousand lines of code (MP).
     Current = rest floor + activity regen: HP never below 50%, MP never below 40%.
     HP regen = active days in last 30. MP regen = last 7 days vs. 2x your average week."""
     counts = [d["contributionCount"] for w in cal["weeks"] for d in w["contributionDays"]]
     hp_max = 100 + 20 * lv + commits // 10
-    mp_max = 50 + 10 * lv + max(loc, 0) // 100
+    mp_max = 50 + 10 * lv + max(loc, 0) // 1000
     hp = round(hp_max * (.5 + .5 * sum(1 for c in counts[-30:] if c) / 30))
     avg_week = sum(counts) / max(1, len(counts) / 7)
     mp = round(mp_max * (.4 + .6 * min(1, sum(counts[-7:]) / max(1, 2 * avg_week))))
-    return {"{{HP}}": f"{hp:,}", "{{HP_MAX}}": f"{hp_max:,}", "{{HP_FILL}}": str(round(150 * hp / hp_max)),
-            "{{MP}}": f"{mp:,}", "{{MP_MAX}}": f"{mp_max:,}", "{{MP_FILL}}": str(round(130 * mp / mp_max))}
+    return {"{{HP}}": f"{hp:,}", "{{HP_MAX}}": f"{hp_max:,}", "{{HP_FILL}}": str(round(120 * hp / hp_max)),
+            "{{MP}}": f"{mp:,}", "{{MP_MAX}}": f"{mp_max:,}", "{{MP_FILL}}": str(round(110 * mp / mp_max))}
 
 
 def sample_calendar():
@@ -540,7 +540,7 @@ if __name__ == "__main__":
         busy = {"weeks": [{"contributionDays": [{"contributionCount": 3}] * 7}] * 8}
         assert vitals(idle, 10)["{{HP}}"] == "150" and vitals(idle, 10)["{{MP}}"] == "60"     # rest floor
         assert vitals(busy, 10)["{{HP}}"] == "300" == vitals(busy, 10)["{{HP_MAX}}"]
-        assert vitals(busy, 10, 1000, 5000)["{{HP_MAX}}"] == "400" and vitals(busy, 10, 0, 5000)["{{MP_MAX}}"] == "200"
+        assert vitals(busy, 10, 1000, 5000)["{{HP_MAX}}"] == "400" and vitals(busy, 10, 0, 5000)["{{MP_MAX}}"] == "155"
         print("ok")
     elif "--ascii" in sys.argv:
         print(photo_to_ascii(sys.argv[sys.argv.index("--ascii") + 1]))
