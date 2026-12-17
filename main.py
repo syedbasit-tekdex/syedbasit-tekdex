@@ -241,65 +241,13 @@ def photo_to_ascii(path, cols=76, rows=51, crop=(250, 40, 1210, 1188)):
 
 
 def portrait(x, y, lh):
+    """One <text> per row: rows materialize in shuffled order; every 7th row slices sideways on glitch."""
     lines = open(ASCII_ART, encoding="utf-8").read().rstrip("\n").split("\n")
-    return "".join(
-        f'<tspan x="{x}" y="{y + i * lh}">{runs(ln, lambda c: SHADE.get(c)) or " "}</tspan>'
-        for i, ln in enumerate(lines))
-
-
-def crystal_frames(n=18, cols=31, rows=13, step=0.12):
-    """Pre-render a rotating ASCII octahedron crystal with an orbiting ring.
-    Octahedron + 24-point ring are both 90deg-periodic, so 18 frames over 90deg loop seamlessly."""
-    ramp, S, tilt = ".:-=+*#%", 1.25, 0.34
-    ch = 3.1 / rows; cw = ch * 0.6
-    L = (-0.45, 0.65, 0.62); ln_ = math.sqrt(sum(a * a for a in L)); L = [a / ln_ for a in L]
-    model = [(sx, sy / S, sz) for sx in (1, -1) for sy in (1, -1) for sz in (1, -1)]
-    ct, st = math.cos(tilt), math.sin(tilt)
-
-    def rot(p, th):                      # Ry(th) then Rx(tilt)
-        x, y, z = p
-        x, z = x * math.cos(th) + z * math.sin(th), -x * math.sin(th) + z * math.cos(th)
-        return (x, y * ct - z * st, y * st + z * ct)
-
-    frames = []
-    for f in range(n):
-        th = f * (math.pi / 2) / n
-        N = [rot(m, th) for m in model]
-        grid = [[(" ", None)] * cols for _ in range(rows)]
-        for r in range(rows):
-            for c in range(cols):
-                u, v = (c - cols / 2 + .5) * cw, -(r - rows / 2 + .5) * ch
-                ups, lo, ok = [], -1e9, True
-                for nx, ny, nz in N:
-                    b = 1 - nx * u - ny * v
-                    if nz > 1e-6:    ups.append((b / nz, (nx, ny, nz)))
-                    elif nz < -1e-6: lo = max(lo, b / nz)
-                    elif b < 0:      ok = False
-                ups.sort(key=lambda t: t[0])
-                if not ok or not ups or ups[0][0] < lo:
-                    continue
-                n_ = ups[0][1]; m = math.sqrt(sum(a * a for a in n_))
-                shade = 0.12 + 0.88 * max(0, sum(a / m * l for a, l in zip(n_, L)))
-                edge = len(ups) > 1 and ups[1][0] - ups[0][0] < 0.05
-                k = len(ramp) - 1 if edge else min(len(ramp) - 2, int(shade * (len(ramp) - 1)))
-                grid[r][c] = (ramp[k], "k3" if edge or k >= 6 else "k2" if k >= 3 else "k1")
-        for i in range(24):              # orbit ring
-            a = i * math.pi / 12 + th
-            x, y, z = rot((1.8 * math.cos(a), 0, 1.8 * math.sin(a)), 0)
-            c, r = int(round(x / cw + cols / 2 - .5)), int(round(-y / ch + rows / 2 - .5))
-            if 0 <= c < cols and 0 <= r < rows:
-                if z > 0:                 grid[r][c] = ("o", "ko")
-                elif grid[r][c][0] == " ": grid[r][c] = (".", "k1")
-        frames.append(grid)
-
     out = []
-    for i, g in enumerate(frames):
-        lines = "".join(
-            f'<tspan x="0" dy="{0 if r == 0 else 1}em">'
-            + runs("".join(ch_ for ch_, _ in row), lambda c, row=row, it=iter(row): next(it)[1])
-            + "</tspan>" for r, row in enumerate(g))
-        out.append(f'<text class="cf cf{i}" style="animation-delay:{i * step:.2f}s" '
-                   f'xml:space="preserve">{lines}</text>')
+    for i, ln in enumerate(lines):
+        d = .5 + ((i * 37) % 23) / 23 * 1.5                       # deterministic shuffle, .5s-2s
+        gl = f' gl" style="--d:{d:.2f}s;--s:{(-1) ** i * (3 + i % 5)}px' if i % 7 == 3 else f'" style="--d:{d:.2f}s'
+        out.append(f'<text xml:space="preserve" class="row{gl}" x="{x}" y="{y + i * lh:.1f}">{runs(ln, lambda c: SHADE.get(c)) or " "}</text>')
     return "".join(out)
 
 
@@ -397,7 +345,7 @@ def dungeon_log(cal, ox=186, oy=600, step=11, w=8, dep=3, row=7, skew=3.5, hmax=
     counts = [d["contributionCount"] for d in days]
     top = max(counts, default=0) or 1
     crit = {d["date"] for d in sorted(days, key=lambda d: -d["contributionCount"])[:5] if d["contributionCount"]}
-    cells = []                                         # painter's order: back rows first, left to right
+    cells, sparks = [], ""                             # painter's order: back rows first, left to right
     for r in range(7):
         for i, wk in enumerate(cal["weeks"]):
             d = next((d for d in wk["contributionDays"] if d["weekday"] == r), None)
@@ -412,7 +360,10 @@ def dungeon_log(cal, ox=186, oy=600, step=11, w=8, dep=3, row=7, skew=3.5, hmax=
             g = (f'<polygon fill="{sd}" points="{P([(X+w,T),(X+w+dep,T-dep),(X+w+dep,Y-dep),(X+w,Y)])}"/>'
                  f'<rect fill="{f}" x="{X:.1f}" y="{T:.1f}" width="{w}" height="{h:.1f}"/>'
                  f'<polygon fill="{t}" points="{P([(X,T),(X+dep,T-dep),(X+w+dep,T-dep),(X+w,T)])}"/>')
-            cells.append(f'<g class="pl" style="--d:{2.0 + (i + 6 - r) * .02:.2f}s">{g}</g>')
+            cells.append(f'<g class="pl" style="--d:{2.0 + (i + 6 - r) * .02:.2f}s;--w:{3.6 + i * .045:.2f}s">{g}</g>')
+            if d["date"] in crit:                     # mana sparks rising off crit pillars
+                sparks += "".join(f'<rect class="sp" x="{X + 2 + k * 3:.1f}" y="{T - 4:.1f}" width="1.6" height="1.6" '
+                                  f'style="--d:{4 + k * .9 + i % 3 * .4:.1f}s"/>' for k in range(2))
             if d is days[-1]:
                 mx, my = X + (w + dep) / 2, T - dep - 10
                 marker = (f'<g class="qm"><path d="M{mx:.1f},{my - 7:.1f} l5,7 l-5,7 l-5,-7 z" fill="#ff6a55"/>'
@@ -426,7 +377,7 @@ def dungeon_log(cal, ox=186, oy=600, step=11, w=8, dep=3, row=7, skew=3.5, hmax=
             last = i
     cur, best = streaks(counts)
     return {
-        "{{CAL}}": "".join(cells) + (marker if days else ""), "{{CAL_MONTHS}}": "".join(t for t, _ in months),
+        "{{CAL}}": "".join(cells) + sparks + (marker if days else ""), "{{CAL_MONTHS}}": "".join(t for t, _ in months),
         "{{CAL_TOTAL}}": f'{cal["totalContributions"]:,}', "{{COMBO}}": f"{cur}d",
         "{{MAX_COMBO}}": f"{best}d", "{{BEST_DAY}}": str(max(counts, default=0)),
     }
@@ -476,7 +427,6 @@ def render(s):
     values = {
         "{{FONTS}}":    fonts_css(),
         "{{PORTRAIT}}": portrait(36, 80, 6.4),
-        "{{CRYSTAL}}":  crystal_frames(),
         "{{LV}}":       str(lv),
         "{{RANK}}":     rank(lv),
         "{{METAL}}":    tier(RANKS, lv)[0][2],
