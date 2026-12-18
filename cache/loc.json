@@ -1,6 +1,6 @@
 {
  "syedbasit-tekdex/syedbasit-tekdex": {
-  "oid": "569300f075ad62051979e37c7e7d3c404c8405fd",
+  "oid": "b55f4b3b2fde16d260941e3a1e813928c1a49ce3",
   "add": 1501,
   "del": 478
  },
@@ -10,9 +10,9 @@
   "del": 3
  },
  "syedbasit-tekdex/tekdex-chatbot-backend": {
-  "oid": "5f26351b09f522708bdb42658fc8c7b9c08d5135",
-  "add": 42263,
-  "del": 10632
+  "oid": "b27a1646c85739010202c069cd9c9d7e37dbcc66",
+  "add": 42494,
+  "del": 10650
  },
  "syedbasit-tekdex/tekdex-chatbot-frontend": {
   "oid": "b114405b0989087f127d07b1332d9dbcf15e5947",
