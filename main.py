@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Generate an animated "system status window" GitHub profile SVG with live stats.
+"""Generate an animated manga-page GitHub profile SVG with live stats.
 
 Env vars (set by the GitHub Action):
   ACCESS_TOKEN  - a classic PAT with scopes: repo, read:user
   USER_NAME     - your GitHub login (github.repository_owner)
   UPTIME_SINCE  - optional YYYY-MM-DD; defaults to your account creation date
 """
-import os, re, sys, json, time, datetime, base64, math
+import os, re, sys, json, time, datetime, hashlib, math
 import requests
 from dateutil.relativedelta import relativedelta
+import card
 
 # ACCESS_TOKEN (PAT) first; the workflow's built-in token is the fallback when the PAT expires.
 TOKENS = [t for t in (os.environ.get("ACCESS_TOKEN", "").strip(),
@@ -19,8 +20,6 @@ UPTIME_SINCE = os.environ.get("UPTIME_SINCE") or None
 API        = "https://api.github.com/graphql"
 HEADERS    = {"User-Agent": USERNAME or "profile-card"}
 CACHE_FILE = "cache/loc.json"
-TEMPLATE   = "template.svg"
-ASCII_ART  = "ascii_art.txt"
 OUTPUT     = "profile.svg"
 
 
@@ -178,79 +177,6 @@ def lines_of_code(repos, author_id):
     return add, dele
 
 
-def fmt_uptime(created_at):
-    start = datetime.date.fromisoformat((UPTIME_SINCE or created_at[:10]))
-    rd = relativedelta(datetime.date.today(), start)
-    parts = []
-    if rd.years:  parts.append(f"{rd.years} year"  + ("s" if rd.years  != 1 else ""))
-    if rd.months: parts.append(f"{rd.months} month"+ ("s" if rd.months != 1 else ""))
-    parts.append(f"{rd.days} day" + ("s" if rd.days != 1 else ""))
-    return ", ".join(parts)
-
-
-def esc(s):
-    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-
-def runs(line, cls_of):
-    """Split a line into <tspan class=..> runs of equal shade class."""
-    out, cur, buf = [], None, ""
-    for ch in line:
-        c = cls_of(ch)
-        if c != cur and buf:
-            out.append(f'<tspan class="{cur}">{esc(buf)}</tspan>' if cur else esc(buf))
-            buf = ""
-        cur = c; buf += ch
-    if buf:
-        out.append(f'<tspan class="{cur}">{esc(buf)}</tspan>' if cur else esc(buf))
-    return "".join(out)
-
-
-# density ramp -> 6 hologram shade classes (h1 dim .. h6 bright)
-# density ramp (sparse -> dense); index bucket -> 6 hologram shade classes h1..h6
-RAMP = " .'`^,:;Il!i><~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$"
-SHADE = {c: f"h{1 + min(5, int((i / len(RAMP)) ** 0.7 * 6))}" for i, c in enumerate(RAMP) if c != " "}
-
-
-def photo_to_ascii(path, cols=76, rows=51, crop=(250, 40, 1210, 1188)):
-    """One-off: python main.py --ascii portrait.webp  -> rewrites ascii_art.txt. render() calls it automatically.
-    Blue-dominant background is masked out; subject gets equalized luminance + edge accents."""
-    from PIL import Image, ImageOps, ImageFilter, ImageChops
-    im = Image.open(path).convert("RGB").crop(crop)
-    r, g, b = im.split()
-    gray = ImageOps.grayscale(im)
-    bg = ImageChops.subtract(b, r).point(lambda v: 255 if v > 18 else 0)          # blue sky/sea
-    bg = ImageChops.multiply(bg, gray.point(lambda v: 255 if v > 70 else 0))      # but keep dark hair
-    edges = gray.filter(ImageFilter.GaussianBlur(4)).filter(ImageFilter.FIND_EDGES)
-    size = (cols, rows)
-    local = ImageOps.autocontrast(gray.filter(ImageFilter.UnsharpMask(radius=40, percent=220, threshold=0)), cutoff=1)
-    lum = local.filter(ImageFilter.UnsharpMask(radius=6, percent=120)).resize(size, Image.LANCZOS)
-    edg = ImageOps.autocontrast(edges.resize(size, Image.BOX), cutoff=2)
-    msk = bg.resize(size, Image.BOX)
-    out = []
-    for y in range(rows):
-        line = ""
-        for x in range(cols):
-            if msk.getpixel((x, y)) > 140:
-                line += " "; continue
-            d = 0.06 + 0.94 * (lum.getpixel((x, y)) / 255) ** 1.5 + 0.15 * edg.getpixel((x, y)) / 255
-            line += RAMP[1 + min(len(RAMP) - 2, int(d * (len(RAMP) - 2)))]
-        out.append(line.rstrip())
-    open(ASCII_ART, "w", encoding="utf-8").write("\n".join(out) + "\n")
-    return "\n".join(out)
-
-
-def portrait(x, y, lh):
-    """One <text> per row: rows materialize in shuffled order; every 7th row slices sideways on glitch."""
-    lines = open(ASCII_ART, encoding="utf-8").read().rstrip("\n").split("\n")
-    out = []
-    for i, ln in enumerate(lines):
-        d = .5 + ((i * 37) % 23) / 23 * 1.5                       # deterministic shuffle, .5s-2s
-        gl = f' gl" style="--d:{d:.2f}s;--s:{(-1) ** i * (3 + i % 5)}px' if i % 7 == 3 else f'" style="--d:{d:.2f}s'
-        out.append(f'<text xml:space="preserve" class="row{gl}" x="{x}" y="{y + i * lh:.1f}">{runs(ln, lambda c: SHADE.get(c)) or " "}</text>')
-    return "".join(out)
-
-
 def level(xp):
     """Cumulative XP to reach level L is 50*L*(L-1). Returns (level, xp into level, xp span)."""
     lv = int((1 + math.sqrt(1 + xp / 12.5)) / 2)
@@ -263,10 +189,10 @@ def level(xp):
 # Adventurer guild ranks: (min level, letter, plate metal)
 RANKS = [(0, "F", "COPPER"), (5, "E", "IRON"), (10, "D", "BRONZE"), (15, "C", "SILVER"), (25, "B", "GOLD"),
          (35, "A", "MITHRIL"), (50, "S", "ADAMANTITE"), (70, "SS", "ORICHALCUM"), (90, "SSS", "LEGEND")]
-# Job advancement: (min level, job). LLM agents = summoned familiars.
-JOBS = [(1, "Apprentice Summoner"), (10, "Summoner"), (20, "Golem Artificer"),
-        (35, "Arcane Engineer"), (50, "Archsage of Code"),
-        (70, "Grand Magus"), (90, "Overlord of Code")]
+# Job advancement: (min level, job). Isekai career path.
+JOBS = [(1, "Truck-kun Victim"), (10, "Guild Rookie"), (20, "Magitech Engineer"),
+        (35, "Cheat Skill Holder"), (50, "Summoned Hero"),
+        (70, "Demon King Slayer"), (90, "Otherworld God")]
 
 
 def tier(table, lv):
@@ -277,44 +203,6 @@ def tier(table, lv):
 
 def rank(lv):
     return tier(RANKS, lv)[0][1]
-
-
-def rank_ladder(lv):
-    cur = rank(lv)
-    seen, out = True, []
-    for _, letter, _ in RANKS:
-        cls = "rk-now" if letter == cur else "rk-done" if seen else "rk-next"
-        if letter == cur: seen = False
-        out.append(f'<tspan class="{cls}" dx="9">{letter}</tspan>')
-    return "".join(out)
-
-
-def fonts_css():
-    def face(fam, f, w):
-        b64 = base64.b64encode(open(f"fonts/{f}", "rb").read()).decode()
-        return f"@font-face{{font-family:'{fam}';src:url(data:font/woff2;base64,{b64}) format('woff2');font-weight:{w};}}"
-    return (face("Chakra", "chakra-medium.woff2", 500) + face("Chakra", "chakra-bold.woff2", 700)
-            + face("JBM", "jbmono.woff2", "100 800"))
-
-
-SKILLS = [["Python", "TypeScript", "JavaScript", "FastAPI"], ["Next.js", "Node.js", "SQL", "MongoDB"]]
-
-
-def chips(x0=410, y0=342, cw=6.6):
-    """Mono font -> exact widths: 0.6em advance at 11px."""
-    out = []
-    for r, row in enumerate(SKILLS):
-        x = x0
-        for s in row:
-            w = len(s) * cw + 18
-            y = y0 + r * 28
-            out.append(f'<g class="chip"><rect x="{x:.1f}" y="{y}" width="{w:.1f}" height="20"/>'
-                       f'<text x="{x + 9:.1f}" y="{y + 14}">{esc(s)}</text></g>')
-            x += w + 8
-    return "".join(out)
-
-
-LVL = {"NONE": 0, "FIRST_QUARTILE": 1, "SECOND_QUARTILE": 2, "THIRD_QUARTILE": 3, "FOURTH_QUARTILE": 4}
 
 
 def streaks(counts):
@@ -331,58 +219,6 @@ def streaks(counts):
     return cur, best
 
 
-FACES = {  # level -> (top, front, side)
-    0: ("#132833", "#0d1d27", "#0a1720"), 1: ("#2a6a82", "#1d4f63", "#153b4a"),
-    2: ("#46a6c8", "#2f86a6", "#22637b"), 3: ("#8fdcf2", "#5cc3e0", "#3c93ad"),
-    4: ("#eafbff", "#bff0fb", "#86c6d6"), "x": ("#ffc2b8", "#ff6a55", "#b8402f"),
-}
-
-
-def dungeon_log(cal, ox=186, oy=600, step=11, w=8, dep=3, row=7, skew=3.5, hmax=34):
-    """Contribution calendar -> oblique 3D pillar field. Sunday row at back, height ~ sqrt(count).
-    Top-5 days are coral crits; a quest marker bobs over today."""
-    days = [d for w in cal["weeks"] for d in w["contributionDays"]]
-    counts = [d["contributionCount"] for d in days]
-    top = max(counts, default=0) or 1
-    crit = {d["date"] for d in sorted(days, key=lambda d: -d["contributionCount"])[:5] if d["contributionCount"]}
-    cells, sparks = [], ""                             # painter's order: back rows first, left to right
-    for r in range(7):
-        for i, wk in enumerate(cal["weeks"]):
-            d = next((d for d in wk["contributionDays"] if d["weekday"] == r), None)
-            if not d:
-                continue
-            c = d["contributionCount"]
-            X, Y = ox + i * step + (6 - r) * skew, oy + r * row
-            h = 1.5 if not c else 4 + (hmax - 4) * (c / top) ** 0.5
-            t, f, sd = FACES["x" if d["date"] in crit else LVL.get(d["contributionLevel"], 0)]
-            T = Y - h
-            P = lambda pts: " ".join(f"{x:.1f},{y:.1f}" for x, y in pts)
-            g = (f'<polygon fill="{sd}" points="{P([(X+w,T),(X+w+dep,T-dep),(X+w+dep,Y-dep),(X+w,Y)])}"/>'
-                 f'<rect fill="{f}" x="{X:.1f}" y="{T:.1f}" width="{w}" height="{h:.1f}"/>'
-                 f'<polygon fill="{t}" points="{P([(X,T),(X+dep,T-dep),(X+w+dep,T-dep),(X+w,T)])}"/>')
-            cells.append(f'<g class="pl" style="--d:{2.0 + (i + 6 - r) * .02:.2f}s;--w:{3.6 + i * .045:.2f}s">{g}</g>')
-            if d["date"] in crit:                     # mana sparks rising off crit pillars
-                sparks += "".join(f'<rect class="sp" x="{X + 2 + k * 3:.1f}" y="{T - 4:.1f}" width="1.6" height="1.6" '
-                                  f'style="--d:{4 + k * .9 + i % 3 * .4:.1f}s"/>' for k in range(2))
-            if d is days[-1]:
-                mx, my = X + (w + dep) / 2, T - dep - 10
-                marker = (f'<g class="qm"><path d="M{mx:.1f},{my - 7:.1f} l5,7 l-5,7 l-5,-7 z" fill="#ff6a55"/>'
-                          f'<path d="M{mx:.1f},{my - 3:.1f} l2,3 l-2,3 l-2,-3 z" fill="#ffe1db"/></g>')
-    months, last = [], -9
-    for i, wk in enumerate(cal["weeks"][:-1]):
-        m = wk["contributionDays"][0]["date"][:7]
-        if i - last >= 3 and (not months or m != months[-1][1]):
-            name = datetime.date.fromisoformat(m + "-01").strftime("%b").upper()
-            months.append((f'<text x="{ox + i * step}" y="{oy + 6 * row + 14}" class="mo">{name}</text>', m))
-            last = i
-    cur, best = streaks(counts)
-    return {
-        "{{CAL}}": "".join(cells) + sparks + (marker if days else ""), "{{CAL_MONTHS}}": "".join(t for t, _ in months),
-        "{{CAL_TOTAL}}": f'{cal["totalContributions"]:,}', "{{COMBO}}": f"{cur}d",
-        "{{MAX_COMBO}}": f"{best}d", "{{BEST_DAY}}": str(max(counts, default=0)),
-    }
-
-
 def vitals(cal, lv, commits=0, loc=0):
     """Max HP/MP only ever grow: level + lifetime commits (HP) / thousand lines of code (MP).
     Current = rest floor + activity regen: HP never below 50%, MP never below 40%.
@@ -393,8 +229,7 @@ def vitals(cal, lv, commits=0, loc=0):
     hp = round(hp_max * (.5 + .5 * sum(1 for c in counts[-30:] if c) / 30))
     avg_week = sum(counts) / max(1, len(counts) / 7)
     mp = round(mp_max * (.4 + .6 * min(1, sum(counts[-7:]) / max(1, 2 * avg_week))))
-    return {"{{HP}}": f"{hp:,}", "{{HP_MAX}}": f"{hp_max:,}", "{{HP_FILL}}": str(round(120 * hp / hp_max)),
-            "{{MP}}": f"{mp:,}", "{{MP_MAX}}": f"{mp_max:,}", "{{MP_FILL}}": str(round(110 * mp / mp_max))}
+    return hp, hp_max, mp, mp_max
 
 
 def sample_calendar():
@@ -413,51 +248,20 @@ def sample_calendar():
     return {"totalContributions": sum(x["contributionCount"] for w in weeks for x in w["contributionDays"]), "weeks": weeks}
 
 
-PHOTO = "portrait.webp"
-
-
 def render(s):
-    if os.path.exists(PHOTO):          # regenerate the ASCII portrait from the photo every run
-        photo_to_ascii(PHOTO)
-    """s: dict of raw numbers + uptime string -> writes OUTPUT."""
+    """s: dict of raw numbers + calendar -> writes OUTPUT."""
     xp = (s["commits"] * 10 + max(s["loc"], 0) // 10 + s["stars"] * 25
           + s["followers"] * 15 + s["repos"] * 20 + s["contrib"] * 30
           + s["days"] * 5)                                   # daily login bonus: XP grows every day
     lv, into, span = level(xp)
-    values = {
-        "{{FONTS}}":    fonts_css(),
-        "{{PORTRAIT}}": portrait(36, 80, 6.4),
-        "{{LV}}":       str(lv),
-        "{{RANK}}":     rank(lv),
-        "{{METAL}}":    tier(RANKS, lv)[0][2],
-        "{{LADDER}}":   rank_ladder(lv),
-        "{{JOB}}":      tier(JOBS, lv)[0][1],
-        "{{JOB_NEXT}}": (lambda n: f"LV {n[0]}: {n[1]}" if n else "max job")(tier(JOBS, lv)[1]),
-        "{{XP}}":       f"{into:,}",
-        "{{XP_NEXT}}":  f"{span:,}",
-        "{{XP_TOTAL}}": f"{xp:,}",
-        "{{XP_FILL}}":  f"{max(4, round(340 * into / span))}",
-        "{{CHIPS}}":    chips(),
-        "{{UPTIME}}":   s["uptime"],
-        "{{REPOS}}":    f'{s["repos"]:,}',
-        "{{CONTRIB}}":  f'{s["contrib"]:,}',
-        "{{COMMITS}}":  f'{s["commits"]:,}',
-        "{{STARS}}":    f'{s["stars"]:,}',
-        "{{FOLLOWERS}}": f'{s["followers"]:,}',
-        "{{LOC}}":      f'{s["loc"]:,}',
-        "{{ADD}}":      f'{s["add"]:,}',
-        "{{DEL}}":      f'{s["del"]:,}',
-        **dungeon_log(s["cal"]),
-        **vitals(s["cal"], lv, s["commits"], s["loc"]),
-    }
-    svg = open(TEMPLATE, encoding="utf-8").read()
-    for k, v in values.items():
-        svg = svg.replace(k, v)
-    assert not re.search(r"\{\{[A-Z_]+\}\}", svg), "unfilled placeholder in template"
+    job, next_job = tier(JOBS, lv)
+    counts = [d["contributionCount"] for w in s["cal"]["weeks"] for d in w["contributionDays"]]
+    svg = card.build(s["cal"], s, lv, into, span, tier(RANKS, lv)[0], job, next_job,
+                     vitals(s["cal"], lv, s["commits"], s["loc"]), streaks(counts)[1])
     open(OUTPUT, "w", encoding="utf-8").write(svg)
     # bust GitHub camo/browser cache: new svg -> new img URL in README
     u = USERNAME or "syedbasit-tekdex"
-    v = __import__("hashlib").sha1(svg.encode()).hexdigest()[:10]
+    v = hashlib.sha1(svg.encode()).hexdigest()[:10]
     readme = open("README.md", encoding="utf-8").read()
     open("README.md", "w", encoding="utf-8").write(re.sub(r'src="[^"]*profile\.svg[^"]*"',
         f'src="https://raw.githubusercontent.com/{u}/{u}/main/profile.svg?v={v}"', readme))
@@ -469,7 +273,7 @@ def main():
     repo_count, repos = owned_repos()
     add, dele = lines_of_code(repos, u["id"])
     render({
-        "uptime": fmt_uptime(u["createdAt"]), "repos": repo_count,
+        "repos": repo_count,
         "days": (datetime.date.today() - datetime.date.fromisoformat(UPTIME_SINCE or u["createdAt"][:10])).days,
         "contrib": u["contrib"]["totalCount"], "commits": total_commits(u["createdAt"]),
         "stars": sum(r["stargazerCount"] for r in repos), "followers": u["followers"]["totalCount"],
@@ -482,20 +286,26 @@ if __name__ == "__main__":
     if "--test" in sys.argv:
         assert level(0) == (1, 0, 100) and level(99) == (1, 99, 100) and level(100) == (2, 0, 200)
         assert level(1813) == (6, 313, 600) and rank(6) == "E" and rank(16) == "C" and rank(99) == "SSS"
-        assert tier(JOBS, 16) == ((10, "Summoner"), (20, "Golem Artificer")) and tier(JOBS, 60)[1] == (70, "Grand Magus") and tier(JOBS, 95)[1] is None
+        assert tier(JOBS, 16) == ((10, "Guild Rookie"), (20, "Magitech Engineer")) and tier(JOBS, 60)[1] == (70, "Demon King Slayer") and tier(JOBS, 95)[1] is None
         assert all(level(x)[1] < level(x)[2] for x in range(0, 200000, 37))
         assert streaks([1, 1, 0, 2, 3, 1]) == (3, 3) and streaks([2, 2, 0]) == (2, 2) and streaks([0, 0]) == (0, 0)
         assert streaks([1, 0, 1, 1, 1, 1, 0, 5]) == (1, 4)
         idle = {"weeks": [{"contributionDays": [{"contributionCount": 0}] * 7}] * 8}
         busy = {"weeks": [{"contributionDays": [{"contributionCount": 3}] * 7}] * 8}
-        assert vitals(idle, 10)["{{HP}}"] == "150" and vitals(idle, 10)["{{MP}}"] == "60"     # rest floor
-        assert vitals(busy, 10)["{{HP}}"] == "300" == vitals(busy, 10)["{{HP_MAX}}"]
-        assert vitals(busy, 10, 1000, 5000)["{{HP_MAX}}"] == "400" and vitals(busy, 10, 0, 5000)["{{MP_MAX}}"] == "155"
+        assert vitals(idle, 10) == (150, 300, 60, 150)                       # rest floor
+        assert vitals(busy, 10)[:2] == (300, 300)
+        assert vitals(busy, 10, 1000, 5000)[1] == 400 and vitals(busy, 10, 0, 5000)[3] == 155
+        # every rank/job, plus an empty year, must yield well-formed SVG
+        import xml.dom.minidom as x
+        cal = sample_calendar()
+        empty = {"totalContributions": 0, "weeks": [{"contributionDays": [dict(d, contributionCount=0) for d in w["contributionDays"]]} for w in cal["weeks"]]}
+        for lv in [r[0] or 1 for r in RANKS]:
+            for c in (cal, empty):
+                x.parseString(card.build(c, dict(commits=9, loc=9, repos=9, contrib=9), lv, 5, 100 * lv,
+                                         tier(RANKS, lv)[0], *tier(JOBS, lv), vitals(c, lv), 3))
         print("ok")
-    elif "--ascii" in sys.argv:
-        print(photo_to_ascii(sys.argv[sys.argv.index("--ascii") + 1]))
     elif "--preview" in sys.argv:   # render with sample numbers, no API calls
-        render({"uptime": "8 months, 7 days", "days": 250, "repos": 3, "contrib": 3, "commits": 1293,
+        render({"days": 250, "repos": 3, "contrib": 3, "commits": 1293,
                 "stars": 0, "followers": 0, "loc": 2294, "add": 2580, "del": 286,
                 "cal": sample_calendar()})
     else:
