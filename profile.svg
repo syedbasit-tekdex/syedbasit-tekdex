@@ -130,7 +130,7 @@
 
   <g class="in" style="--d:1.9s">
     <text x="32" y="432" class="lbl">PLAYTIME</text>
-    <text x="110" y="432" class="sm" style="fill:#e4f1f6">8 months, 12 days</text>
+    <text x="110" y="432" class="sm" style="fill:#e4f1f6">8 months, 13 days</text>
   </g>
   <g class="in" style="--d:2.05s">
     <text x="32" y="458" class="lbl">CONTACT</text>
@@ -202,9 +202,9 @@
   <g class="in" style="--d:1.3s">
     <text x="344" y="186" class="k">EXP</text>
     <rect x="384" y="177" width="340" height="10" fill="url(#segT)"/>
-    <text x="832" y="187" text-anchor="end" class="sm" style="fill:#c7dde6">824<tspan style="fill:#6f8a98"> / 2,300</tspan></text>
+    <text x="832" y="187" text-anchor="end" class="sm" style="fill:#c7dde6">829<tspan style="fill:#6f8a98"> / 2,300</tspan></text>
   </g>
-  <rect class="fill" x="384" y="177" width="122" height="10" fill="url(#segF)"/>
+  <rect class="fill" x="384" y="177" width="123" height="10" fill="url(#segF)"/>
 
   <!-- stats -->
   <path d="M344,198 H832" stroke="#1d3a4b"/>
