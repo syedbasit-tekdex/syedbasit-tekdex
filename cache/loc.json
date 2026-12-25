@@ -1,6 +1,6 @@
 {
  "syedbasit-tekdex/syedbasit-tekdex": {
-  "oid": "89d4442236a381acfa2496fc9e788078d1821a8b",
+  "oid": "4bb93706e94ee2197055273d942d09b3c3edb14b",
   "add": 2520,
   "del": 1363
  },
@@ -23,5 +23,10 @@
   "oid": "f2580333b5fad7fcc454c52ab3dd13ee8d885c95",
   "add": 57601,
   "del": 4328
+ },
+ "syedbasit-tekdex/Private": {
+  "oid": "f3fd503b6fb350e9ff7f0575efdd3bb36ff8e4a6",
+  "add": 5463,
+  "del": 29
  }
 }
