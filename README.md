@@ -1,3 +1,3 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/syedbasit-tekdex/syedbasit-tekdex/main/profile.svg?v=d072f604fa" alt="Syed Basit: manga page with live GitHub stats" width="100%">
+  <img src="https://raw.githubusercontent.com/syedbasit-tekdex/syedbasit-tekdex/main/profile.svg?v=3040425a35" alt="Syed Basit: manga page with live GitHub stats" width="100%">
 </p>
