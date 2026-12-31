@@ -1,6 +1,6 @@
 {
  "syedbasit-tekdex/syedbasit-tekdex": {
-  "oid": "3667dbfbfb31fa9b2388e4dd12d2a464781d4360",
+  "oid": "b1ccc52e6d56a448c2f7d640e4214f72094623d9",
   "add": 2520,
   "del": 1363
  },
@@ -32,6 +32,11 @@
  "syedbasit-tekdex/webgl-scene-study": {
   "oid": "9a6946d55aed3512655c332a96bfe81a1398e27f",
   "add": 752,
+  "del": 0
+ },
+ "syedbasit-tekdex/basit-portfolio": {
+  "oid": "44f2eb351470d2b242569ef4ad2e54f2461c68c0",
+  "add": 4048,
   "del": 0
  }
 }
